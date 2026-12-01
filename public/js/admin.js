@@ -1,0 +1,18 @@
+(()=>{const A=document.getElementById('a');let tok=sessionStorage.getItem('fm_admin');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const call=async(p,o={})=>{const r=await fetch('/api/admin'+p,{...o,headers:{...(o.json?{'Content-Type':'application/json'}:{}),...(tok?{Authorization:'Bearer '+tok}:{})},body:o.json?JSON.stringify(o.json):o.body});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Failed');return j};
+function login(){document.getElementById('out').hidden=true;A.innerHTML=`<h2>Admin sign in</h2><div class="panel" style="max-width:420px"><label class="field"><span>Username</span><input id="u" autocomplete="username"></label><label class="field"><span>Password</span><input id="p" type="password" autocomplete="current-password"></label><button class="btn" id="l">Sign in</button><p class="err" id="e"></p></div>`;
+ document.getElementById('l').onclick=async()=>{try{const r=await call('/login',{method:'POST',json:{username:document.getElementById('u').value,password:document.getElementById('p').value}});tok=r.token;sessionStorage.setItem('fm_admin',tok);list()}catch(x){document.getElementById('e').textContent=x.message}}}
+async function list(){document.getElementById('out').hidden=false;let ps;try{ps=await call('/products')}catch{tok=null;sessionStorage.removeItem('fm_admin');return login()}
+ A.innerHTML=`<h2>Products</h2><p id="m" role="status"></p>${ps.map(p=>`<div class="panel" data-id="${p.id}" style="margin-bottom:14px"><h3>${esc(p.name)} <small>(${esc(p.category)})</small></h3>
+ <div class="setup"><label class="field"><span>Name</span><input data-f="name" value="${esc(p.name)}"></label><label class="field"><span>Price in rand (empty means price on request)</span><input data-f="price" inputmode="decimal" value="${p.price??''}"></label>
+ <label class="field"><span>Category</span><select data-f="category">${['livestock','processed','make','finished'].map(c=>`<option ${c===p.category?'selected':''}>${c}</option>`).join('')}</select></label><label class="field"><span>Page colour</span><input data-f="bg_color" value="${esc(p.bg_color||'')}"></label>
+ <label class="field"><span>Available</span><select data-f="available"><option value="true" ${p.available?'selected':''}>Yes</option><option value="false" ${p.available?'':'selected'}>No</option></select></label></div>
+ <button class="btn" data-save>Save changes</button>
+ <div class="setup">${['image','video','poster'].map(k=>`<label class="field"><span>Replace ${k} ${p[k==='image'?'image':k]?'(set)':'(empty)'}</span><input type="file" data-up="${k}" accept="${k==='video'?'video/mp4':'image/jpeg,image/png,image/webp'}"></label>`).join('')}</div></div>`).join('')}`;
+ A.onclick=async e=>{if(!e.target.dataset.save)return;const box=e.target.closest('[data-id]'),body={};box.querySelectorAll('[data-f]').forEach(i=>body[i.dataset.f]=i.dataset.f==='available'?i.value==='true':i.value);
+  try{await call('/products/'+box.dataset.id,{method:'PUT',json:body});document.getElementById('m').textContent='Saved.'}catch(x){document.getElementById('m').textContent=x.message}};
+ A.onchange=async e=>{const k=e.target.dataset.up;if(!k||!e.target.files[0])return;const box=e.target.closest('[data-id]'),fd=new FormData();fd.append('kind',k);fd.append('file',e.target.files[0]);
+  document.getElementById('m').textContent='Uploading...';try{await call('/products/'+box.dataset.id+'/media',{method:'POST',body:fd});document.getElementById('m').textContent='Uploaded.';list()}catch(x){document.getElementById('m').textContent=x.message}}}
+document.getElementById('out').onclick=()=>{sessionStorage.removeItem('fm_admin');tok=null;login()};
+tok?list():login()})();
